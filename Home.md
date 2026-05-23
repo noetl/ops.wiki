@@ -1,1 +1,37 @@
-Welcome to the ops wiki
+# NoETL Ops
+
+This wiki is the operational + deployment companion to
+[`noetl/ops`](https://github.com/noetl/ops). Topics that live in
+this repository — Kubernetes manifests, deployment playbooks,
+CI/CD, infrastructure automation — have their reference pages
+here.
+
+For NoETL **application** documentation (Python API,
+DSL semantics, the v2 distributed-runtime spec, etc.) see
+the [noetl/noetl wiki](https://github.com/noetl/noetl/wiki).
+
+## Pages
+
+### Manifests (`ci/manifests/`)
+
+| Page | What |
+|---|---|
+| [KEDA Scaler](manifests-keda) | Worker-pool autoscaling via NATS JetStream consumer lag. Install Helm chart + apply `ScaledObject`. |
+| [NATS Supercluster](manifests-nats-supercluster) | Multi-cluster JetStream topology with gateway-meshed clusters. Apply 2-cluster reference manifest. |
+
+### Automation playbooks (`automation/`)
+
+*(Pages land here as automation playbooks get dedicated coverage. The
+[`automation/development/noetl.yaml`](https://github.com/noetl/ops/blob/main/automation/development/noetl.yaml)
+playbook is currently documented inline in the noetl/noetl wiki under
+operational sections — will migrate here in a future Scope B refactor.)*
+
+## Cross-references
+
+- [noetl/noetl wiki](https://github.com/noetl/noetl/wiki) —
+  application code.
+- [noetl/noetl](https://github.com/noetl/noetl) — application repo.
+- [noetl/ops](https://github.com/noetl/ops) — this repo (deployment
+  + automation).
+- [noetl/docs](https://github.com/noetl/docs) — design docs +
+  feature specs (the v2 distributed-runtime spec lives there).
