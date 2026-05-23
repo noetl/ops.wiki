@@ -10,6 +10,16 @@ For NoETL **application** documentation (Python API,
 DSL semantics, the v2 distributed-runtime spec, etc.) see
 the [noetl/noetl wiki](https://github.com/noetl/noetl/wiki).
 
+> **Where the manifests live.** As of the Scope B consolidation
+> (May 2026), **all** NoETL operational manifests live
+> exclusively in
+> [`noetl/ops/ci/manifests/`](https://github.com/noetl/ops/tree/main/ci/manifests).
+> The previous parallel copy at `noetl/noetl/ci/manifests/` was
+> deleted; only a `MOVED.md` breadcrumb remains there. The
+> `automation/development/noetl.yaml` playbook reads from local
+> `ci/manifests/...` paths (no more cross-repo
+> `$NOETL_REPO/ci/manifests/...`).
+
 ## Pages
 
 ### Manifests (`ci/manifests/`)
