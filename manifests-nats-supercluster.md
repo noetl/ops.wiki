@@ -160,6 +160,42 @@ plus the URN-derived JetStream domain:
 | PVC size | `5Gi` | `volumeClaimTemplates` matches `max_file_store`; bump together. |
 | Per-tenant accounts | single `NOETL` | Out-of-phase. The current manifests preserve the existing `NOETL` account; per-tenant accounts wait for the catalog era. |
 
+## Resource footprint
+
+The default `cluster_size: 3` × 2 clusters = **6 pods**, each
+requesting `cpu: 250m`/`memory: 512Mi` and limited at
+`cpu: 1000m`/`memory: 2Gi`. So the full default supercluster
+sits at **~1500m CPU requests / 3Gi memory requests**, peak
+**6000m CPU / 12Gi memory** under burst.
+
+### Single-node kind warning
+
+A stock kind cluster runs on **one Kubernetes node** with the
+podman VM's CPU budget (typically 4 vCPU on Apple Silicon
+defaults). The full default supercluster alone consumes ~38% of
+that. Stacked with the rest of NoETL (postgres + nats single-
+node + noetl-server / projector / outbox-publisher / 3 workers
++ paginated-api + KEDA operator) the node hits ~96% CPU
+**requests**, at which point the scheduler refuses to place
+additional pods — including a third supercluster replica or
+KEDA-driven scale-up of the noetl-worker pool.
+
+Mitigations for local kind validation:
+
+- Drop `cluster_size` to `1` per cluster — sufficient to
+  validate the gateway mesh + JetStream domain derivation, not
+  HA. 2 pods instead of 6.
+- Scale the supercluster `StatefulSet`s to `0` while running a
+  KEDA scale-up smoke test, restore after. Validated this
+  pattern in the local kind validation; works cleanly.
+- Bump the podman machine to 6+ vCPU and rebuild the kind
+  cluster.
+
+For **production deployments** (GKE / EKS / multi-node
+clusters), the default `cluster_size: 3` works as designed —
+the node-spread that JetStream Raft benefits from happens
+naturally with multiple nodes available.
+
 ## Operational notes worth knowing
 
 These are bugs caught during live-kind validation that the
