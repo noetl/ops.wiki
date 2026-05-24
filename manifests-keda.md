@@ -1,9 +1,27 @@
 # KEDA Scaler
 
 KEDA-driven autoscaling for NoETL worker pools, keyed off NATS
-JetStream consumer lag. The operational guide for the static
-sample manifest committed at
+JetStream consumer lag. Operational guide for the static sample
+manifest committed at
 [`ci/manifests/keda/`](https://github.com/noetl/ops/tree/main/ci/manifests/keda).
+
+> **Profile note.** Two KEDA artifacts exist with different NATS
+> values:
+>
+> - This page covers `ci/manifests/keda/scaledobject-worker-cpu-01.yaml` —
+>   the **kind-cluster** artifact (`account: NOETL`,
+>   `nats.nats.svc.cluster.local:8222`). Applied via the
+>   `automation/development/noetl.yaml` playbook. Pinned by a
+>   drift-guard test against the
+>   [`noetl.core.runtime.keda`](https://github.com/noetl/noetl/wiki/keda)
+>   generator.
+> - The **GKE-cluster** artifact is rendered by the Helm chart at
+>   [`automation/helm/noetl/templates/worker-keda-scaledobject.yaml`](https://github.com/noetl/ops/blob/main/automation/helm/noetl/templates/worker-keda-scaledobject.yaml)
+>   with `account: $G` and `nats-headless.nats.svc.cluster.local:8222`.
+>   See [GKE Helm install](automation-gcp-gke) for that path.
+>
+> The two profiles are separate by design — kind runs a single-account
+> NATS, GKE runs the Helm NATS chart's default-jetstream account.
 
 For the underlying Python generator (`ScaledObjectSpec` /
 `build_worker_scaledobject` / `dump_scaledobject_yaml` in
@@ -163,6 +181,9 @@ account-aware scaler extension is catalog-era work.
 
 ## Related
 
+- [GKE Helm install](automation-gcp-gke) — the GKE-profile KEDA
+  artifact (chart-rendered, Helm-NATS-shaped values) and its
+  install flow.
 - [NATS Supercluster](manifests-nats-supercluster) — multi-cluster
   topology this scaler will eventually be account-aware against.
 - [KEDA Scaler (noetl/noetl wiki)](https://github.com/noetl/noetl/wiki/keda)

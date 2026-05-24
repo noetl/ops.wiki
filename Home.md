@@ -31,10 +31,15 @@ the [noetl/noetl wiki](https://github.com/noetl/noetl/wiki).
 
 ### Automation playbooks (`automation/`)
 
-*(Pages land here as automation playbooks get dedicated coverage. The
+| Page | What |
+|---|---|
+| [GKE Helm install](automation-gcp-gke) | Install + upgrade NoETL on GKE via the Helm chart + Cloud SQL + PgBouncer + chart-templated KEDA. The GKE deploy path the project supports. |
+
+*(The
 [`automation/development/noetl.yaml`](https://github.com/noetl/ops/blob/main/automation/development/noetl.yaml)
-playbook is currently documented inline in the noetl/noetl wiki under
-operational sections — will migrate here in a future Scope B refactor.)*
+kind playbook is currently documented inline in the noetl/noetl wiki
+under operational sections — will migrate here in a future Scope B
+refactor.)*
 
 ## Cross-references
 
