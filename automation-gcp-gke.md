@@ -256,21 +256,135 @@ Tuning guidance is identical to the kind profile — see the
 
 ### PgBouncer connection budget
 
-PgBouncer multiplexes many client connections into a small pool of
-Cloud SQL connections. The default `pgbouncer_pool_size: 25` per
-PgBouncer pod × `pgbouncer_replicas: 1` ≈ 25 backends. Each
-`noetl-server`, `noetl-worker`, `noetl-projector`, and
-`noetl-outbox-publisher` pod opens its own pool of client
-connections against PgBouncer, governed by `transaction` pool mode
-by default.
+PgBouncer sits between the workload pods and Cloud SQL. Every
+NoETL component talks to `pgbouncer.postgres.svc.cluster.local:5432`,
+and PgBouncer multiplexes those client sessions into a much smaller
+pool of real Postgres backends.
 
-When sizing:
+Three layers of connections matter when sizing the cluster:
 
-- `max_replicas` × per-pod `db_inflight` should stay under the
-  Cloud SQL `max_connections` limit. The default Cloud SQL
-  `db-g1-small` tier caps at ~50 connections.
-- Bump `pgbouncer_replicas` before bumping Cloud SQL tier — the
-  marginal cost of an extra PgBouncer pod is much lower.
+```
+┌──────────────────────────────┐
+│  noetl-server / worker /     │  app-side client sessions
+│  projector / outbox pods     │  (one per HTTP/NATS in-flight)
+└────────────┬─────────────────┘
+             │
+             ▼
+┌──────────────────────────────┐
+│  PgBouncer (pool_mode=        │  multiplex into a fixed pool
+│  transaction)                 │  of server connections
+└────────────┬─────────────────┘
+             │
+             ▼
+┌──────────────────────────────┐
+│  Cloud SQL Postgres           │  max_connections is the hard cap
+└──────────────────────────────┘
+```
+
+#### Knobs and where they live
+
+| Knob | Default | Where it lives |
+|---|---|---|
+| `pgbouncer_pool_size` | `25` | playbook `workload.pgbouncer_pool_size` (workload defaults block) |
+| `pgbouncer_max_client_conn` | `200` | playbook `workload.pgbouncer_max_client_conn` |
+| `pgbouncer_replicas` | `1` | playbook `workload.pgbouncer_replicas` |
+| `pgbouncer_pool_mode` | `transaction` | playbook `workload.pgbouncer_pool_mode` |
+| Cloud SQL `max_connections` | tier-dependent | Cloud SQL instance flag (set via gcloud or console) |
+| Per-pod app inflight | `inflight=6, db_inflight=32` (worker) | configmap `noetl-worker-config` |
+
+#### The math
+
+The hard cap is Cloud SQL `max_connections`. Cloud SQL tier
+defaults:
+
+| Cloud SQL tier | Default `max_connections` |
+|---|---|
+| `db-g1-small` | ~50 |
+| `db-custom-1-3840` | ~100 |
+| `db-custom-2-7680` | ~200 |
+| `db-n1-standard-1` | 100 |
+| `db-n1-standard-2` | 200 |
+| `db-n1-standard-4` | 400 |
+
+The Postgres-side budget is then:
+
+```
+cloud_sql_max_connections   ≥   pgbouncer_replicas × pgbouncer_pool_size + reserved_admin
+```
+
+`reserved_admin` covers Cloud SQL itself (`cloudsqladmin`,
+`cloudsqlimportexport`, `cloudsqlreplica`, ad-hoc `psql` sessions
+from operators). Reserve ~10 connections.
+
+So with the default `db-g1-small` (50) and `pgbouncer_replicas=1`,
+`pgbouncer_pool_size=25` works: `25 + 10 = 35 ≤ 50`. Bumping
+`pgbouncer_replicas` to `2` (50 backends) does **not** work on
+`db-g1-small` — you need at least `db-custom-1-3840`.
+
+The PgBouncer-side budget governs how many app sessions can wait
+in front of PgBouncer:
+
+```
+pgbouncer_replicas × pgbouncer_max_client_conn   ≥   Σ (worker_pods × db_inflight) + server_pods × server_pool + ...
+```
+
+For the default profile (worker `db_inflight=32`,
+`max_replicas=20`, `pgbouncer_max_client_conn=200`,
+`pgbouncer_replicas=1`):
+
+```
+Worst case worker demand: 20 × 32 = 640 sessions
+Available at PgBouncer:   1 × 200 = 200
+```
+
+That's over-subscribed by 3.2×. In practice it's fine in
+`transaction` pool mode because worker sessions are short-lived
+(each tx checks out a backend for a few ms), but a burst that
+holds transactions open will queue at PgBouncer and surface as
+`server is busy` errors on the client.
+
+#### Sizing checklist
+
+When changing any of `noetl_worker_autoscaling_max_replicas`,
+worker `db_inflight`, server replicas, or projector/outbox
+concurrency, redo the math and bump the smallest insufficient
+layer:
+
+1. **Cloud SQL backends:** `pgbouncer_replicas × pgbouncer_pool_size`
+   stays under `cloud_sql_max_connections - reserved_admin`.
+2. **PgBouncer client capacity:** for transaction pool mode, a 2–4×
+   over-subscription is normal; for `session` pool mode, sessions
+   tie up backends 1:1 and you cannot over-subscribe.
+3. **Bump PgBouncer first.** Adding a PgBouncer pod is cheap
+   (a few hundred MiB of RAM, no Cloud SQL bill change). Bumping
+   the Cloud SQL tier doubles the bill.
+4. **Cloud SQL `max_connections` is a flag, not a tier limit.**
+   You can raise it independently of tier, but the underlying
+   instance has to have RAM to back the extra processes. Rule
+   of thumb: each Postgres connection costs 5–10 MiB. Leave headroom.
+
+#### Diagnostics
+
+```bash
+# Cloud SQL active connections (run from a server pod)
+kubectl exec -n noetl deploy/noetl-server -- \
+  psql "host=pgbouncer.postgres.svc.cluster.local port=5432 dbname=noetl user=noetl" \
+  -c "select count(*) from pg_stat_activity where datname='noetl';"
+
+# PgBouncer pool stats (connect to the admin DB)
+kubectl exec -n postgres deploy/pgbouncer -- \
+  psql -h 127.0.0.1 -p 5432 -U pgbouncer pgbouncer -c "show pools;"
+# Watch cl_active, cl_waiting, sv_active, sv_idle, maxwait
+
+# PgBouncer client + server connection counts
+kubectl exec -n postgres deploy/pgbouncer -- \
+  psql -h 127.0.0.1 -p 5432 -U pgbouncer pgbouncer -c "show stats;"
+```
+
+`cl_waiting > 0` consistently means PgBouncer is throttling on
+its `pool_size`. `maxwait > 0` for more than a few seconds means
+clients are timing out — bump `pgbouncer_pool_size` (and the
+Cloud SQL backend budget if needed).
 
 ### Cloud SQL HA
 
@@ -333,15 +447,104 @@ manual `nats consumer add` is needed.
 
 ### Stale `Pending` PVCs
 
-Older deploys left orphan PVCs in the `noetl` and `postgres`
-namespaces from static-PV attempts that never bound. They do not
-affect the running stack but show up in `kubectl get pvc`. Safe
-to delete once verified unbound:
+Older deploy attempts that used static `hostPath` PVs left orphan
+PVCs in the `noetl` and `postgres` namespaces. They stay `Pending`
+because no matching PV exists on GKE (the static PVs are kind-only
+artifacts). They do not affect the running stack — Cloud SQL data
+lives outside the cluster — but they show up in `kubectl get pvc`
+and look alarming.
+
+#### Safe-cleanup recipe
+
+This recipe is cosmetic. It deletes only PVCs that are confirmed
+`Pending` (never bound) and confirmed not referenced by any live
+pod. Run it from the operator workstation against the GKE context.
+
+##### 1. Inventory
 
 ```bash
-kubectl get pvc -n noetl --field-selector=status.phase=Pending
-kubectl delete pvc -n noetl <name>
+# All Pending PVCs across the noetl + postgres namespaces
+for ns in noetl postgres; do
+  echo "=== namespace: $ns ==="
+  kubectl get pvc -n "$ns" --field-selector=status.phase=Pending
+done
 ```
+
+Expected output: zero or more PVCs with `STATUS=Pending` and
+`VOLUME=<empty>`. If `VOLUME` is non-empty, the PVC was bound at
+some point — do **not** delete blindly; investigate first.
+
+##### 2. Confirm nothing references them
+
+For each candidate PVC, confirm no pod still references it:
+
+```bash
+PVC=<name>
+NS=<namespace>
+kubectl get pod -n "$NS" -o json | \
+  jq -r --arg p "$PVC" '
+    .items[]
+    | select(.spec.volumes[]? | .persistentVolumeClaim?.claimName == $p)
+    | .metadata.name'
+```
+
+Expected output: empty. If any pod is listed, the PVC is in use —
+do not delete it.
+
+Also confirm no `StatefulSet`, `Deployment`, or `Job` template
+mounts the PVC by name:
+
+```bash
+kubectl get deploy,sts,job -n "$NS" -o json | \
+  jq -r --arg p "$PVC" '
+    .items[]
+    | select(.spec.template.spec.volumes[]? | .persistentVolumeClaim?.claimName == $p)
+    | "\(.kind)/\(.metadata.name)"'
+```
+
+##### 3. Snapshot before deletion
+
+```bash
+mkdir -p /tmp/pvc-cleanup-$(date -u +%Y%m%d)
+for ns in noetl postgres; do
+  kubectl get pvc -n "$ns" -o yaml > "/tmp/pvc-cleanup-$(date -u +%Y%m%d)/$ns-pvcs.yaml"
+done
+```
+
+If a delete turns out to be wrong, the snapshot lets you re-create
+the PVC manifest. (It will still be `Pending` afterwards — but
+it'll exist again.)
+
+##### 4. Delete
+
+```bash
+# One PVC at a time. The flag explicitly forbids removing finalizers,
+# so any PVC actually in use will block instead of force-deleting.
+kubectl delete pvc -n "$NS" "$PVC"
+```
+
+If `kubectl delete` hangs for more than ~30 seconds, the PVC has a
+finalizer that points at something real. Stop. Run
+`kubectl get pvc -n "$NS" "$PVC" -o yaml` and check
+`metadata.finalizers` and `spec.volumeName`. Do **not** strip
+finalizers — investigate why something still owns the PVC.
+
+##### 5. Verify
+
+```bash
+kubectl get pvc -A | grep Pending
+# Expected: no rows (or only PVCs you explicitly chose not to clean up)
+```
+
+#### Preventing recurrence
+
+Stale Pending PVCs come from `kubectl apply -f` against manifests
+that reference static `hostPath` PVs (the kind profile). The
+[Live-patching the autoscaler](#live-patching-the-autoscaler) pitfall
+and this one share a root cause: applying kind-profile manifests on
+GKE. Use the Helm chart for GKE workload manifests; the chart uses
+dynamic-provisioning `PersistentVolumeClaim` templates that GKE's
+default `standard-rwo` storage class binds automatically.
 
 ## Related
 
