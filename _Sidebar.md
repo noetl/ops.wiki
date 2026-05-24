@@ -10,6 +10,7 @@
 **Automation**
 
 - [GKE Helm install](automation-gcp-gke)
+- [Firestore MCP agent](agents-mcp-firestore)
 
 **See also**
 
