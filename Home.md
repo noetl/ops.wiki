@@ -42,6 +42,17 @@ kind playbook is currently documented inline in the noetl/noetl wiki
 under operational sections — will migrate here in a future Scope B
 refactor.)*
 
+### Kind-cluster validation rigs (`automation/development/`)
+
+Reproducible end-to-end smoke tests for individual feature surfaces.  Each rig is `<feature>-validation.yaml` + `validate-<feature>.sh` + `validate-<feature>.sql`.
+
+| Rig | What it exercises | Worker pool |
+|---|---|---|
+| `rust-worker-r2-validation` | R-2.1 cross-node durable PUT, R-2.1 colocated shm cache, R-2.2 Arrow IPC encoding, producer-side credential scrub | Rust |
+| `result-fetch-validation` | `result_fetch` tool kind (noetl-tools 2.11+) — producer over-budget Arrow IPC ref → fetch_via_flight + fetch_via_http via the playbook surface.  Scales the Python worker pool to 0 + waits for full pod drain to pin commands to the Rust worker (Phase A over-budget branch only fires on the Rust side). | Rust |
+
+Each `.sh` is self-contained: registers the playbook, kicks off the execution, polls completion, runs the SQL probes, samples the worker `/metrics`.  Pairs with [`agents/rules/deployment-validation.md`](https://github.com/noetl/ai-meta/blob/main/agents/rules/deployment-validation.md) — anything that ships in a container image MUST run through one of these before GKE rollout.
+
 ## Cross-references
 
 - [noetl/noetl wiki](https://github.com/noetl/noetl/wiki) —
