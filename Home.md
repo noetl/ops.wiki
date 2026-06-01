@@ -48,7 +48,7 @@ Reproducible end-to-end smoke tests for individual feature surfaces.  Each rig i
 
 | Rig | What it exercises | Worker pool |
 |---|---|---|
-| `rust-worker-r2-validation` | R-2.1 cross-node durable PUT, R-2.1 colocated shm cache, R-2.2 Arrow IPC encoding, producer-side credential scrub | Rust |
+| `rust-worker-r2-validation` | R-2.1 cross-node durable PUT, R-2.1 colocated shm cache, R-2.2 Arrow IPC encoding, producer-side credential scrub.  Same `PIN_RUST_WORKER=1` auto-pinning shape as the other Rust-only rigs (scales Python worker pool → 0, waits for drain, restores on exit via cleanup trap).  SQL probes filter by `execution_id = :exec_id` passed via `psql -v` since `worker_id` only lands on `command.claimed` events under the post-EE-4 schema. | Rust |
 | `result-fetch-validation` | `result_fetch` tool kind (noetl-tools 2.11+) — producer over-budget Arrow IPC ref → fetch_via_flight + fetch_via_http via the playbook surface.  Scales the Python worker pool to 0 + waits for full pod drain to pin commands to the Rust worker (Phase A over-budget branch only fires on the Rust side). | Rust |
 | `flight-tls-validation` | R-2.3 Phase C2 full trust boundary — server TLS (C2.1) + client TLS (C2.2) + bearer-token middleware (C2.3) + mTLS (C2.4) all on, talking through the `result_fetch` tool kind.  Companion `generate-flight-tls.sh` bootstraps the certs + Secrets via openssl (private tmpdir, no repo leakage); `--off` reverts.  Production swap to cert-manager is drop-in — Secret shape stays the same. | Rust |
 
