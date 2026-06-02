@@ -6,6 +6,7 @@
 
 - [KEDA Scaler](manifests-keda)
 - [NATS Supercluster](manifests-nats-supercluster)
+- [System worker pool](system-worker-pool) — proposed
 
 **Automation**
 
