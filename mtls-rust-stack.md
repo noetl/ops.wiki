@@ -61,12 +61,72 @@ default. Two consequences this setup handles:
    `curl` can't complete against an mTLS server → the pod hangs in `Init`.
    It's rewritten to curl `https://…/api/health` with the mounted client cert.
 
+## Helm chart (GKE)
+
+Phase 4d — `automation/helm/noetl/` now exposes the same mTLS shape as a
+values-gated opt-in ([noetl/ops#165](https://github.com/noetl/ops/pull/165),
+Secrets Wallet Phase 4 GKE flip).  Disabled by default — when off the chart
+renders byte-identical to pre-Phase-4 deployments.
+
+```bash
+# bootstrap CA (non-prod / smoke) — chart provisions a self-signed CA in-cluster
+helm upgrade --install noetl ./automation/helm/noetl/ \
+  --set workerPool.enabled=true \
+  --set tls.enabled=true \
+  --set tls.certManager.bootstrap.enabled=true
+
+# production — point at a ClusterIssuer backed by GCP CAS or SPIRE/SPIFFE
+helm upgrade --install noetl ./automation/helm/noetl/ \
+  -f my-values.yaml \
+  --set tls.enabled=true \
+  --set tls.certManager.issuerRef.name=gcp-cas-issuer \
+  --set tls.certManager.issuerRef.kind=ClusterIssuer
+```
+
+The chart's `tls:` values block (excerpt):
+
+```yaml
+tls:
+  enabled: false                  # master toggle — off renders no Cert/Issuer
+  mtls:
+    enabled: true                 # require + verify client certs (else server-only TLS)
+  certManager:
+    enabled: true                 # let chart issue Certificate resources
+    issuerRef:
+      name: noetl-ca-issuer
+      kind: Issuer                # Issuer or ClusterIssuer
+    bootstrap:
+      enabled: false              # provision a self-signed CA Issuer (non-prod)
+      caCertificateName: noetl-ca
+      caSecretName: noetl-ca-tls
+    server: { secretName: noetl-server-tls, dnsNames: [], duration: 8760h, renewBefore: 720h }
+    worker: { secretName: noetl-worker-tls,                  duration: 8760h, renewBefore: 720h }
+```
+
+What the chart wires (under `tls.enabled: true`):
+- `templates/tls-certificates.yaml` → cert-manager `Certificate` resources for
+  the server (serverAuth, SAN = service DNS) + the worker pool (clientAuth),
+  optionally bootstrapping a self-signed CA Issuer for non-prod.
+- `server-deployment.yaml` → mounts `noetl-server-tls`, sets
+  `NOETL_TLS_CERT/KEY` (`+ CLIENT_CA` when `mtls.enabled: true`), `https`
+  `NOETL_PUBLIC_SERVER_URL`, and switches probes to `tcpSocket` under mTLS
+  (`httpGet HTTPS` under server-only TLS).
+- `worker-pool-deployment.yaml` → mounts `noetl-worker-tls`, sets
+  `NOETL_TLS_CLIENT_CERT/KEY` + `NOETL_TLS_CA`, overrides `NOETL_SERVER_URL` to
+  `https://`, and rewrites the `wait-for-api` init container to curl the mTLS
+  endpoint with the client cert.
+
+The env contract is the Rust noetl-server / noetl-worker contract; under a
+Python image these env vars are no-ops.  Helm-managed cutover to the Rust
+binaries is a separate concern.
+
 ## Scope + GKE
 
-Opt-in today (patches on top of the base rust deployments). Folding mTLS into
-the [Helm chart](automation-gcp-gke) (`automation/helm/noetl`) as a
-values-gated default — and using cert-manager's GCP/Kubernetes issuers (or
-SPIFFE/SPIRE) instead of this self-signed root for prod — is the follow-up.
+The kind reference (`ci/manifests/noetl/tls/`, Phase 4c) and the Helm
+values-gated path (above, Phase 4d) cover the same shape.  Production GKE
+should point `tls.certManager.issuerRef` at a `ClusterIssuer` backed by **GCP
+Certificate Authority Service** or a **SPIRE/SPIFFE** federation, not the
+self-signed `bootstrap` Issuer.
 
 ## Related
 
