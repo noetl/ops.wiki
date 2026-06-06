@@ -7,6 +7,7 @@
 - [KEDA Scaler](manifests-keda)
 - [NATS Supercluster](manifests-nats-supercluster)
 - [System worker pool](system-worker-pool) — proposed
+- [mTLS (Rust stack)](mtls-rust-stack)
 
 **Automation**
 

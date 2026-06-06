@@ -29,6 +29,7 @@ the [noetl/noetl wiki](https://github.com/noetl/noetl/wiki).
 | [KEDA Scaler](manifests-keda) | Worker-pool autoscaling via NATS JetStream consumer lag. Install Helm chart + apply `ScaledObject`. |
 | [NATS Supercluster](manifests-nats-supercluster) | Multi-cluster JetStream topology with gateway-meshed clusters. Apply 2-cluster reference manifest. |
 | [System worker pool](system-worker-pool) | **Proposed.** Deploy topology for the privileged `worker-system-pool` that runs platform-internal logic (auth, RBAC, scheduled cleanups) as WASM-compiled NoETL playbooks. Tracked under noetl/ai-meta#45 + noetl/ai-meta#46. |
+| [mTLS (Rust stack)](mtls-rust-stack) | cert-manager-issued mutual TLS between `noetl-server-rust` + `noetl-worker-rust` (Secrets Wallet Phase 4, noetl/ai-meta#61). `ci/manifests/noetl/tls/`. |
 
 ### Automation playbooks (`automation/`)
 
