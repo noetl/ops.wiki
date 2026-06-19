@@ -9,6 +9,10 @@
 - [System worker pool](system-worker-pool) — proposed
 - [mTLS (Rust stack)](mtls-rust-stack)
 
+**Monitoring**
+
+- [Production monitoring (GMP)](monitoring-gmp)
+
 **Automation**
 
 - [GKE Helm install](automation-gcp-gke)

@@ -31,6 +31,12 @@ the [noetl/noetl wiki](https://github.com/noetl/noetl/wiki).
 | [System worker pool](system-worker-pool) | **Proposed.** Deploy topology for the privileged `worker-system-pool` that runs platform-internal logic (auth, RBAC, scheduled cleanups) as WASM-compiled NoETL playbooks. Tracked under noetl/ai-meta#45 + noetl/ai-meta#46. |
 | [mTLS (Rust stack)](mtls-rust-stack) | cert-manager-issued mutual TLS between `noetl-server-rust` + `noetl-worker-rust` (Secrets Wallet Phase 4, noetl/ai-meta#61). `ci/manifests/noetl/tls/`. |
 
+### Monitoring & alerting
+
+| Page | What |
+|---|---|
+| [Production monitoring (GMP)](monitoring-gmp) | Prod runs **Google Managed Prometheus**, not VictoriaMetrics. The `PodMonitoring` (worker+server scrape) + `Rules` (materializer-lag) under `ci/manifests/noetl/gmp/`, query recipes, managedAlertmanager pager wiring, and the CQRS PUBLISH_ONLY flip prep status (noetl/ai-meta#103). |
+
 ### Automation playbooks (`automation/`)
 
 | Page | What |
