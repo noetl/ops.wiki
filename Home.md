@@ -43,6 +43,7 @@ the [noetl/noetl wiki](https://github.com/noetl/noetl/wiki).
 |---|---|
 | [GKE Helm install](automation-gcp-gke) | Install + upgrade NoETL on GKE via the Helm chart + Cloud SQL + PgBouncer + chart-templated KEDA. The GKE deploy path the project supports. |
 | [Firestore MCP agent](agents-mcp-firestore) | Firestore document, event-log, replay, and batch helper methods used by domain playbooks. |
+| [HotelBeds MCP agent](agents-mcp-hotelbeds) | HotelBeds APITUDE hotel search (with Content-API photo enrichment) + TEST/SANDBOX booking with price tolerance + friendly errors. |
 
 *(The
 [`automation/development/noetl.yaml`](https://github.com/noetl/ops/blob/main/automation/development/noetl.yaml)

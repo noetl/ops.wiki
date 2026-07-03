@@ -17,6 +17,7 @@
 
 - [GKE Helm install](automation-gcp-gke)
 - [Firestore MCP agent](agents-mcp-firestore)
+- [HotelBeds MCP agent](agents-mcp-hotelbeds)
 
 **See also**
 
