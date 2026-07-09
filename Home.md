@@ -65,6 +65,12 @@ Reproducible end-to-end smoke tests for individual feature surfaces.  Each rig i
 
 Each `.sh` is self-contained: registers the playbook, kicks off the execution, polls completion, runs the SQL probes, samples the worker `/metrics`.  Pairs with [`agents/rules/deployment-validation.md`](https://github.com/noetl/ai-meta/blob/main/agents/rules/deployment-validation.md) — anything that ships in a container image MUST run through one of these before GKE rollout.
 
+### Local dev environment
+
+| Page | What |
+|---|---|
+| [Local kind VM (Podman machine)](local-kind-vm) | The `noetl-dev` Podman machine VM that hosts the `kind-noetl` cluster — VM shape, port mappings, and the 8 GiB swapfile added 2026-07-08 (with re-add recipe for VM recreates). |
+
 ## Cross-references
 
 - [noetl/noetl wiki](https://github.com/noetl/noetl/wiki) —

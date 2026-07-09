@@ -9,6 +9,10 @@
 - [System worker pool](system-worker-pool) — proposed
 - [mTLS (Rust stack)](mtls-rust-stack)
 
+**Local dev**
+
+- [Local kind VM (Podman machine)](local-kind-vm)
+
 **Monitoring**
 
 - [Production monitoring (GMP)](monitoring-gmp)
