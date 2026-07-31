@@ -1,9 +1,18 @@
 # Production monitoring — Google Managed Prometheus (GMP)
 
-The production GKE cluster (`gke_noetl-demo-19700101_us-central1_noetl-cluster`)
-runs **Google Managed Prometheus**, not the VictoriaMetrics stack the kind dev
-cluster uses. This page is the operator reference for the prod monitoring
-surface and the CQRS materializer-lag guardrail.
+The production GKE cluster runs **Google Managed Prometheus**, not the
+VictoriaMetrics stack the kind dev cluster uses. This page is the operator
+reference for the prod monitoring surface, the CQRS materializer-lag
+guardrail, and the EHDB command-bus writer scrape.
+
+> **Cluster moved 2026-07-26.** Prod is now GKE **Autopilot**
+> `noetl-prod-autopilot`, `us-central1`, project **`shastaratech-noetl-prod`**
+> — migrated off `noetl-demo-19700101` / `noetl-cluster`. Commands on this page
+> that still name the old project/context are historical; substitute
+> `shastaratech-noetl-prod` and the Autopilot context. There is **no
+> `monitoring.*` IAM role binding on the new project**, which is why the KEDA
+> autoscaler cannot query GMP and scrapes the writer directly instead — see
+> [KEDA Scaler](manifests-keda).
 
 > **kind vs prod — two different monitoring stacks.** On `kind-noetl` the
 > scrape + alert objects are VictoriaMetrics CRDs
@@ -41,10 +50,41 @@ Applying them is observability-only and non-traffic-affecting.
 | `noetl-workers` | `PodMonitoring` | every worker pool's `metrics` port (9090) `/metrics` @15s — system-pool, shared rust, subscription pool, legacy |
 | `noetl-server` | `PodMonitoring` | the server's `http` port (8082) `/metrics` @30s — incl. `noetl_event_ingest_published_total` |
 | `noetl-materializer-lag` | `Rules` | the materializer-lag recording + alert rules (CQRS flip guardrail, noetl/ai-meta#103) |
+| `noetl-cmdbus-writer` | `PodMonitoring` | the EHDB command-bus writer's `cmdbus-lag` port (9102) `/metrics` @10s — `ehdb_feed_total_lag`, `ehdb_feed_shard_lag{shard}`, `ehdb_feed_shard_committed{shard}` |
+
+> **`noetl-cmdbus-writer` was live but uncommitted for three days.** It was
+> created by hand during the 2026-07-27 EHDB L1 T4 cutover and existed only in
+> the cluster until [ops#242](https://github.com/noetl/ops/pull/242) brought it
+> into `ci/manifests/`. If you are reconciling manifests against a cluster and
+> find an object with no source, check the cutover runbooks before deleting it.
 
 GMP auto-attaches target labels (`cluster`, `location`, `namespace`, `pod`,
 `container`, `job`); the materializer rules key off **metric** labels
 (`stream`, `consumer`), so no relabeling is needed.
+
+### Command-bus lag — what GMP can and cannot be used for
+
+The writer scrape makes command-bus backlog queryable over the Cloud
+Monitoring API for a whole incident window rather than only from a live
+`kubectl`:
+
+```bash
+curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  "https://monitoring.googleapis.com/v1/projects/shastaratech-noetl-prod/location/global/prometheus/api/v1/query" \
+  --data-urlencode 'query=ehdb_feed_total_lag'
+# also: ehdb_feed_shard_lag{shard="0"}, ehdb_feed_shard_committed{shard="0"},
+#       up{job="noetl-cmdbus-writer"}
+```
+
+**It is deliberately NOT the autoscaler's data path.** GMP samples are
+queryable only over that HTTP API — there is no in-cluster PromQL endpoint, and
+standing one up (`gmp-public/frontend`) would need a GSA with
+`roles/monitoring.viewer` plus a Workload Identity binding on a project that
+has no `monitoring.*` binding at all today. That is a new human-gated IAM grant
+*and* it would insert an always-on workload into the autoscaler's query path.
+The KEDA scaler therefore scrapes the writer's `:9102` directly in-cluster, so
+autoscaling does not depend on the monitoring pipeline being healthy. See
+[KEDA Scaler](manifests-keda).
 
 ### Apply / verify
 

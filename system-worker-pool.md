@@ -178,8 +178,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
+            # Credentials elided — see noetl/ai-meta#188, which tracks moving
+            # this out of plaintext Deployment env into a Secret/keychain.
             - name: NATS_URL
-              value: nats://noetl:noetl@nats.nats.svc.cluster.local:4222
+              value: nats://<user>:<password>@nats.nats.svc.cluster.local:4222
             - name: NATS_STREAM
               value: NOETL_COMMANDS
             - name: NATS_CONSUMER
