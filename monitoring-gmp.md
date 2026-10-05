@@ -47,8 +47,8 @@ Applying them is observability-only and non-traffic-affecting.
 
 | Object | Kind | Scrapes / does |
 | :-- | :-- | :-- |
-| `noetl-workers` | `PodMonitoring` | every worker pool's `metrics` port (9090) `/metrics` @15s — system-pool, shared rust, subscription pool, legacy |
-| `noetl-server` | `PodMonitoring` | the server's `http` port (8082) `/metrics` @30s — incl. `noetl_event_ingest_published_total` |
+| `noetl-workers` | `PodMonitoring` | every worker pool's `metrics` port (9090) `/metrics` @15s. Selects on **`worker-pool` Exists**, never an enumerated `app` list — see [Selectors](#selectors-select-on-a-role-label-never-on-an-app-name) |
+| `noetl-server` | `PodMonitoring` | the server's `http` port (8082) `/metrics` @30s — incl. `noetl_event_ingest_published_total`. Selects on **`component: server`** |
 | `noetl-materializer-lag` | `Rules` | the materializer-lag recording + alert rules (CQRS flip guardrail, noetl/ai-meta#103) |
 | `noetl-cmdbus-writer` | `PodMonitoring` | the EHDB command-bus writer's `cmdbus-lag` port (9102) `/metrics` @10s — `ehdb_feed_total_lag`, `ehdb_feed_shard_lag{shard}`, `ehdb_feed_shard_committed{shard}` |
 
@@ -89,18 +89,30 @@ autoscaling does not depend on the monitoring pipeline being healthy. See
 ### Apply / verify
 
 ```bash
-PROD=gke_noetl-demo-19700101_us-central1_noetl-cluster
-kubectl --context $PROD apply -f ci/manifests/noetl/gmp/podmonitoring-noetl.yaml
-kubectl --context $PROD apply -f ci/manifests/noetl/gmp/rules-materializer-lag.yaml
+# ⚠ The prod context is the AUTOPILOT cluster in shastaratech-noetl-prod.
+# The gke_noetl-demo-19700101_us-central1_noetl-cluster value this page used to
+# carry is the pre-migration project (noetl/ai-meta#234).
+PROD=gke_shastaratech-noetl-prod_us-central1_noetl-prod-autopilot
+
+# Diff the WHOLE file before applying, never only the field you changed
+# (agents/rules/apply-safety.md).  On 2026-10-04 this is what caught that the
+# workers object in the manifest was stale against live and would have dropped
+# two shard1 pods from monitoring.
+kubectl --context $PROD -n noetl diff  --server-side -f ci/manifests/noetl/gmp/podmonitoring-noetl.yaml
+kubectl --context $PROD -n noetl apply --server-side -f ci/manifests/noetl/gmp/podmonitoring-noetl.yaml
 kubectl --context $PROD -n noetl get podmonitoring,rules
 
 # Prove scraping via the Managed Prometheus query API:
-TOKEN=$(gcloud auth print-access-token)
+TOKEN=$(gcloud auth print-access-token --account=shastaratech@gmail.com)
 curl -s -H "Authorization: Bearer $TOKEN" \
-  "https://monitoring.googleapis.com/v1/projects/noetl-demo-19700101/location/global/prometheus/api/v1/query" \
+  "https://monitoring.googleapis.com/v1/projects/shastaratech-noetl-prod/location/global/prometheus/api/v1/query" \
   --data-urlencode 'query=up{namespace="noetl"}'
-# expect: server pod + every worker pod, value 1
+# expect: the server pod + every worker pod, value 1
 ```
+
+⚠⚠ **That last expectation was false for 25 days and nobody ran it.** The check on
+this page was sufficient to catch the gap described below; it was simply never
+executed. A documented verification is not a verification.
 
 ## The materializer-lag guardrail (CQRS PUBLISH_ONLY flip)
 
@@ -118,6 +130,53 @@ Full operator procedure — including the prod-specific image-roll prerequisite,
 the staged flip sequence, and pager wiring — is in
 [`runbooks/noetl-cqrs-publish-only-flip.md`](https://github.com/noetl/ops/blob/main/runbooks/noetl-cqrs-publish-only-flip.md)
 "Production (GKE) — environment specifics".
+
+## Selectors: select on a ROLE label, never on an app name
+
+An enumerated selector is a **copy of the workload set**, and nothing forces it to
+agree when a workload is replaced or added. This has now cost coverage three times,
+so both `PodMonitoring` objects in `podmonitoring-noetl.yaml` select on a role label:
+
+| object | selector | why |
+| :-- | :-- | :-- |
+| `noetl-server` | `matchLabels: {component: server}` | both the StatefulSet's and the dormant Deployment's pod templates carry it, so a variant swap needs no edit here |
+| `noetl-workers` | `matchExpressions: [{key: worker-pool, operator: Exists}]` | every worker pool sets it; a new pool is covered on creation |
+| `noetl-cmdbus-writer` | `matchLabels: {component: cmdbus-writer}` | a new shard's writer is covered without naming it |
+
+### The 25-day server scrape gap (2026-09-09 → 2026-10-04)
+
+`noetl-server` selected `app: noetl-server-rust` — the **Deployment**. That Deployment
+has been scaled to 0 since the serving workload became
+`StatefulSet/noetl-server-rust-embedded` on 2026-09-09, and the serving pod carries
+`app: noetl-server-rust-embedded`. So the object selected nothing while the pod that
+serves was scraped by nothing. Fixed in
+[ops#321](https://github.com/noetl/ops/pull/321); tracked for the prod apply as
+[noetl/ai-meta#410](https://github.com/noetl/ai-meta/issues/410).
+
+Measured, with a positive control so a zero is not just a broken query:
+
+```
+noetl_worker_build_info   17 series / 7405 points   <- control: scraping works
+noetl_server_build_info    0 series /    0 points   <- the subject
+```
+
+`*_build_info` is pinned unconditionally at 1, which is what lets you tell a **scrape
+gap** from a metric that simply never fired. Use it as the first probe on any
+"where did this metric go" question.
+
+**Six of the ten metric families the prod alertPolicies reference had no data at all**
+over a 6h window — every one of them server-emitted: `noetl_ehdb_crossstore_parity_total`,
+`..._divergence_total`, `..._control_total`, `noetl_ehdb_eventlog_mirror_queue_total`,
+`..._pending_events`, `noetl_ehdb_command_publish_failed_total`. Those are the parity and
+mirror signals for noetl/ai-meta#320, #325 and #360, and they could not fire.
+
+### ⚠ Applying this is not observability-only in the way the table above implies
+
+Restoring a scrape that has been dark starts feeding alert conditions that have had
+nothing to evaluate. Absent reads as "nothing wrong"; arriving data can satisfy a
+paging condition on the **first scrape**. So treat "resume a dark scrape" as a paging
+change and pick the hour deliberately — the same reason
+[ops#252](https://github.com/noetl/ops/pull/252) is held.
 
 ## Alert delivery (pager)
 
