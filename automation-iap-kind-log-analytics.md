@@ -53,7 +53,7 @@ same fact schema and `fold_facts` semantics that `kind: provider` and `noetl pro
 ## Lifecycle
 
 ```bash
-# ops repo root, noetl CLI >= 5.4.0
+# ops repo root, noetl CLI >= 5.5.0 (noetl buffer)
 noetl run automation/iap/kind/log_analytics.yaml -r local --set action=plan    --json | jq -r .final_result
 noetl run automation/iap/kind/log_analytics.yaml -r local --set action=apply   --json | jq -r .final_result
 noetl run automation/iap/kind/log_analytics.yaml -r local --set action=verify  --json | jq -r .final_result
