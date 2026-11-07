@@ -42,6 +42,7 @@ the [noetl/noetl wiki](https://github.com/noetl/noetl/wiki).
 | Page | What |
 |---|---|
 | [EHDB-only topology](automation-ehdb-topology) | The post-NATS platform shape, declared as noetl playbooks run in local mode (`automation/ehdb/`): writer StatefulSet + all nine bus faces, server/pool/gateway env, the KEDA scaler on per-subject lag, and the functional proof. Kind-validated; prod converge still pending (noetl/ai-meta#222). |
+| [Log analytics on kind (NoETL IaC)](automation-iap-kind-log-analytics) | A business-data stack (ClickHouse community + Vector + ClickHouse MCP) on local kind, provisioned by one NoETL playbook instead of Terraform/Crossplane. State is the two-phase `provider_fact` log (bootstrap file + object-store copy → EHDB). qnetmon network logs land in `logs.events`, queryable over MCP. Not a core component. |
 | [GKE Helm install](automation-gcp-gke) | Install + upgrade NoETL on GKE via the Helm chart + Cloud SQL + PgBouncer + chart-templated KEDA. The GKE deploy path the project supports. |
 | [Firestore MCP agent](agents-mcp-firestore) | Firestore document, event-log, replay, and batch helper methods used by domain playbooks. |
 | [HotelBeds MCP agent](agents-mcp-hotelbeds) | HotelBeds APITUDE hotel search (with Content-API photo enrichment) + TEST/SANDBOX booking with price tolerance + friendly errors. |

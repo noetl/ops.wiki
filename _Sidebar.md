@@ -21,6 +21,7 @@
 
 - [EHDB-only topology](automation-ehdb-topology)
 - [GKE Helm install](automation-gcp-gke)
+- [Log analytics on kind (NoETL IaC)](automation-iap-kind-log-analytics)
 - [Firestore MCP agent](agents-mcp-firestore)
 - [HotelBeds MCP agent](agents-mcp-hotelbeds)
 

@@ -17,7 +17,7 @@ them while a cluster is live.
 | Guest OS | Fedora CoreOS (43.x) |
 | Root filesystem | xfs on `/dev/vda4` |
 | SSH user | `root` (passwordless sudo) |
-| Port mappings | per [`ci/kind/config.yaml`](https://github.com/noetl/ops/blob/main/ci/kind/config.yaml) — server `localhost:8082`, gateway `localhost:8090`, postgres `localhost:54321` |
+| Port mappings | per [`ci/kind/config.yaml`](https://github.com/noetl/ops/blob/main/ci/kind/config.yaml) — server `localhost:8082`, gateway `localhost:8090`, postgres `localhost:54321`, ClickHouse `localhost:30123`, ClickHouse MCP `127.0.0.1:30124` (log-analytics stack; 30124 only on clusters created after it was added) |
 
 ## Swap (added 2026-07-08)
 
