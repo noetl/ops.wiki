@@ -13,18 +13,30 @@ The decisions are recorded in [`docs/decisions/`](https://github.com/noetl/ops/t
 > captures only namespaces labelled `noetl.io/log-analytics=capture`. The core bootstrap
 > deploys ClickHouse only with `deploy_clickhouse=true`.
 
-## IaC state, in two phases ([ADR-0002](https://github.com/noetl/ops/blob/main/docs/decisions/ADR-0002-two-phase-iac-state.md))
+## IaC state, in two phases ([ADR-0002](https://github.com/noetl/ops/blob/main/docs/decisions/ADR-0002-two-phase-iac-state.md), [ADR-0007](https://github.com/noetl/ops/blob/main/docs/decisions/ADR-0007-phase0-feather-state.md))
 
 State reuses NoETL's existing **`provider_fact`** model: noetl-tools `provider_state`, the
 same fact schema and `fold_facts` semantics that `kind: provider` and `noetl provider` use.
 
-- **Phase 0, bootstrap** (implemented). Before EHDB exists, the CLI-run playbook appends one
-  fact per resource to `.noetl/iac/<stack>/facts.jsonl`, the `noetl provider --facts-out`
-  format. After every write it copies the log to object storage (`state_backup=gs://…|s3://…`).
-  The target encoding is Arrow Feather (blueprint § H.11), which is pending CLI R-1.4.
+- **Phase 0, bootstrap** (implemented, [ADR-0007](https://github.com/noetl/ops/blob/main/docs/decisions/ADR-0007-phase0-feather-state.md)).
+  Before EHDB exists, state lives in the CLI's **Arrow Feather event buffer** (blueprint
+  § H.11 / R-1.4, noetl CLI ≥ 5.5.0).
+  - Each apply and each destroy is one closed execution at
+    `~/.noetl/local/<execution_id>/events.feather`.
+  - The facts are stored as `provider.fact` events, with the fact under
+    `result.data.provider_fact`.
+  - Every execution is copied to `state_backup=gs://…|s3://…` and restored from there if
+    local state is lost.
+  - Inspect it with `noetl buffer list|cat --stack log-analytics`.
+  - Feather replaced the interim `facts.jsonl`. Only the encoding changed; the facts and the
+    fold are the same.
 - **Phase 1, steady state** (designed). Once the core is up, the facts live on the EHDB event
   log, folded through `/api/ehdb/tiers/eventlog`. EHDB KV holds a fenced current-state view,
   projections are rebuildable, and ehgraph holds the topology.
+  - **`noetl push --all --stack <stack>`** is the bridge. It POSTs each Feather buffer to
+    `/api/events/batch` (`application/vnd.apache.arrow.file`).
+  - The server appends the buffers to the EHDB event-log tier only, with no orchestration.
+  - The server side is off unless `NOETL_EVENTS_ARROW_INGEST=enabled` (noetl/server#559).
 - The state is the log: append-only, audited and replayable. There is no lock file and no
   external backend.
 - `action=state` lists what it owns. `drift` compares declared, state and live (unapplied,
