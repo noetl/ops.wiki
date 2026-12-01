@@ -25,6 +25,10 @@
 - [Firestore MCP agent](agents-mcp-firestore)
 - [HotelBeds MCP agent](agents-mcp-hotelbeds)
 
+**Releases**
+
+- [Prod release ledger](Prod-release-ledger)
+
 **See also**
 
 - [noetl/noetl wiki](https://github.com/noetl/noetl/wiki) (app)

@@ -73,6 +73,12 @@ Each `.sh` is self-contained: registers the playbook, kicks off the execution, p
 |---|---|
 | [Local kind VM (Podman machine)](local-kind-vm) | The `noetl-dev` Podman machine VM that hosts the `kind-noetl` cluster — VM shape, port mappings, and the 8 GiB swapfile added 2026-07-08 (with re-add recipe for VM recreates). |
 
+### Releases
+
+| Page | What |
+|---|---|
+| [Prod release ledger](Prod-release-ledger) | Append-only record of which image digest has been observed running in prod (`shastaratech-noetl-prod`, namespace `noetl`), and how a digest is rolled out and recorded. |
+
 ## Cross-references
 
 - [noetl/noetl wiki](https://github.com/noetl/noetl/wiki) —
